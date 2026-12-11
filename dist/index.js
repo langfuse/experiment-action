@@ -44425,7 +44425,7 @@ async function resolveJobInfo(params) {
     }
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/valibot@1.5.0_typescript@6.0.3/node_modules/valibot/dist/index.mjs
+;// CONCATENATED MODULE: ./node_modules/.pnpm/valibot@1.6.0_typescript@6.0.3/node_modules/valibot/dist/index.mjs
 //#region src/storages/globalConfig/globalConfig.ts
 let store$4;
 const DEFAULT_CONFIG = {
@@ -44691,6 +44691,7 @@ function _formatCase(input, separator, capFirst, capRest) {
 	let start = 0;
 	let prev = 0;
 	let prevPrev = 0;
+	let prevStart = 0;
 	const flush = (end) => {
 		if (end > start) {
 			let word = input.slice(start, end).toLowerCase();
@@ -44709,25 +44710,29 @@ function _formatCase(input, separator, capFirst, capRest) {
 	for (let index = 0; index < input.length; index++) {
 		const code = input.charCodeAt(index);
 		let type;
+		let charLen = 1;
 		if (code === 32 || code === 9 || code === 10 || code === 11 || code === 12 || code === 13 || code === 45 || code === 95) {
 			flush(index);
 			start = index + 1;
 			type = 0;
 		} else if (code < 128) type = code >= 65 && code <= 90 ? 1 : code >= 97 && code <= 122 ? 2 : 3;
 		else {
-			const char = input[index];
+			const char = String.fromCodePoint(input.codePointAt(index));
+			charLen = char.length;
 			const charLower = char.toLowerCase();
 			type = charLower === char.toUpperCase() ? 3 : char === charLower ? 2 : 1;
 		}
 		if (type === 1 && (prev === 2 || prev === 3) && index > start) {
 			flush(index);
 			start = index;
-		} else if (type === 2 && prev === 1 && prevPrev === 1 && index - 1 > start) {
-			flush(index - 1);
-			start = index - 1;
+		} else if (type === 2 && prev === 1 && prevPrev === 1 && prevStart > start) {
+			flush(prevStart);
+			start = prevStart;
 		}
 		prevPrev = prev;
 		prev = type;
+		prevStart = index;
+		index += charLen - 1;
 	}
 	flush(input.length);
 	return result;
@@ -44855,10 +44860,6 @@ function _getWordCount(locales, input) {
 //#endregion
 //#region src/utils/_isLuhnAlgo/_isLuhnAlgo.ts
 /**
-* Non-digit regex.
-*/
-const NON_DIGIT_REGEX = /\D/gu;
-/**
 * Checks whether a string with numbers corresponds to the luhn algorithm.
 *
 * @param input The input to be checked.
@@ -44869,25 +44870,16 @@ const NON_DIGIT_REGEX = /\D/gu;
 */
 /* @__NO_SIDE_EFFECTS__ */
 function _isLuhnAlgo(input) {
-	const number$1 = input.replace(NON_DIGIT_REGEX, "");
-	let length$1 = number$1.length;
+	let index = input.length;
 	let bit = 1;
 	let sum = 0;
-	while (length$1) {
-		const value$1 = +number$1[--length$1];
-		bit ^= 1;
-		sum += bit ? [
-			0,
-			2,
-			4,
-			6,
-			8,
-			1,
-			3,
-			5,
-			7,
-			9
-		][value$1] : value$1;
+	while (index) {
+		const charCode = input.charCodeAt(--index);
+		if (charCode >= 48 && charCode <= 57) {
+			const value$1 = charCode - 48;
+			bit ^= 1;
+			sum += bit ? value$1 > 4 ? value$1 * 2 - 9 : value$1 * 2 : value$1;
+		}
 	}
 	return sum % 10 === 0;
 }
@@ -45019,9 +45011,11 @@ function entriesFromObjects(schemas) {
 function getDotPath(issue) {
 	if (issue.path) {
 		let key = "";
-		for (const item of issue.path) if (typeof item.key === "string" || typeof item.key === "number") if (key) key += `.${item.key}`;
-		else key += item.key;
-		else return null;
+		let separator = "";
+		for (const item of issue.path) if (typeof item.key === "string" || typeof item.key === "number") {
+			key += `${separator}${item.key}`;
+			separator = ".";
+		} else return null;
 		return key;
 	}
 	return null;
@@ -45158,8 +45152,12 @@ function awaitAsync() {
 //#region src/regex.ts
 /**
 * [Base64](https://en.wikipedia.org/wiki/Base64) regex.
+*
+* Hint: We decided against the `i` flag to avoid matching non-ASCII characters.
+* The group is written out instead of using `{4}` because V8 otherwise throws a
+* `RangeError` for inputs longer than a few megabytes.
 */
-const BASE64_REGEX = /^(?:[\da-z+/]{4})*(?:[\da-z+/]{2}==|[\da-z+/]{3}=)?$/iu;
+const BASE64_REGEX = /^(?:[\da-zA-Z+/][\da-zA-Z+/][\da-zA-Z+/][\da-zA-Z+/])*(?:[\da-zA-Z+/]{2}==|[\da-zA-Z+/]{3}=)?$/u;
 /**
 * [BIC](https://en.wikipedia.org/wiki/ISO_9362) regex.
 */
@@ -45202,7 +45200,7 @@ const EMOJI_REGEX = /^(?:[\u{1F1E6}-\u{1F1FF}]{2}|\u{1F3F4}[\u{E0061}-\u{E007A}]
 *
 * Hint: We decided against the `i` flag for better JSON Schema compatibility.
 */
-const HEXADECIMAL_REGEX = /^(?:0[hx])?[\da-fA-F]+$/u;
+const HEXADECIMAL_REGEX = /^(?:0[hHxX])?[\da-fA-F]+$/u;
 /**
 * [Hex color](https://en.wikipedia.org/wiki/Web_colors#Hex_triplet) regex.
 *
@@ -45219,12 +45217,16 @@ const IMEI_REGEX = /^\d{15}$|^\d{2}-\d{6}-\d{6}-\d$/u;
 const IPV4_REGEX = /^(?:(?:[1-9]|1\d|2[0-4])?\d|25[0-5])(?:\.(?:(?:[1-9]|1\d|2[0-4])?\d|25[0-5])){3}$/u;
 /**
 * [IPv6](https://en.wikipedia.org/wiki/IPv6) regex.
+*
+* Hint: We decided against the `i` flag to avoid matching non-ASCII characters.
 */
-const IPV6_REGEX = /^(?:(?:[\da-f]{1,4}:){7}[\da-f]{1,4}|(?:[\da-f]{1,4}:){1,7}:|(?:[\da-f]{1,4}:){1,6}:[\da-f]{1,4}|(?:[\da-f]{1,4}:){1,5}(?::[\da-f]{1,4}){1,2}|(?:[\da-f]{1,4}:){1,4}(?::[\da-f]{1,4}){1,3}|(?:[\da-f]{1,4}:){1,3}(?::[\da-f]{1,4}){1,4}|(?:[\da-f]{1,4}:){1,2}(?::[\da-f]{1,4}){1,5}|[\da-f]{1,4}:(?::[\da-f]{1,4}){1,6}|:(?:(?::[\da-f]{1,4}){1,7}|:)|fe80:(?::[\da-f]{0,4}){0,4}%[\da-z]+|::(?:f{4}(?::0{1,4})?:)?(?:(?:25[0-5]|(?:2[0-4]|1?\d)?\d)\.){3}(?:25[0-5]|(?:2[0-4]|1?\d)?\d)|(?:[\da-f]{1,4}:){1,4}:(?:(?:25[0-5]|(?:2[0-4]|1?\d)?\d)\.){3}(?:25[0-5]|(?:2[0-4]|1?\d)?\d))$/iu;
+const IPV6_REGEX = /^(?:(?:[\da-fA-F]{1,4}:){7}[\da-fA-F]{1,4}|(?:[\da-fA-F]{1,4}:){1,7}:|(?:[\da-fA-F]{1,4}:){1,6}:[\da-fA-F]{1,4}|(?:[\da-fA-F]{1,4}:){1,5}(?::[\da-fA-F]{1,4}){1,2}|(?:[\da-fA-F]{1,4}:){1,4}(?::[\da-fA-F]{1,4}){1,3}|(?:[\da-fA-F]{1,4}:){1,3}(?::[\da-fA-F]{1,4}){1,4}|(?:[\da-fA-F]{1,4}:){1,2}(?::[\da-fA-F]{1,4}){1,5}|[\da-fA-F]{1,4}:(?::[\da-fA-F]{1,4}){1,6}|:(?:(?::[\da-fA-F]{1,4}){1,7}|:)|[fF][eE]80:(?::[\da-fA-F]{0,4}){0,4}%[\da-zA-Z]+|::(?:[fF]{4}(?::0{1,4})?:)?(?:(?:25[0-5]|(?:2[0-4]|1?\d)?\d)\.){3}(?:25[0-5]|(?:2[0-4]|1?\d)?\d)|(?:[\da-fA-F]{1,4}:){1,4}:(?:(?:25[0-5]|(?:2[0-4]|1?\d)?\d)\.){3}(?:25[0-5]|(?:2[0-4]|1?\d)?\d))$/u;
 /**
 * [IP](https://en.wikipedia.org/wiki/IP_address) regex.
+*
+* Hint: We decided against the `i` flag to avoid matching non-ASCII characters.
 */
-const IP_REGEX = /^(?:(?:[1-9]|1\d|2[0-4])?\d|25[0-5])(?:\.(?:(?:[1-9]|1\d|2[0-4])?\d|25[0-5])){3}$|^(?:(?:[\da-f]{1,4}:){7}[\da-f]{1,4}|(?:[\da-f]{1,4}:){1,7}:|(?:[\da-f]{1,4}:){1,6}:[\da-f]{1,4}|(?:[\da-f]{1,4}:){1,5}(?::[\da-f]{1,4}){1,2}|(?:[\da-f]{1,4}:){1,4}(?::[\da-f]{1,4}){1,3}|(?:[\da-f]{1,4}:){1,3}(?::[\da-f]{1,4}){1,4}|(?:[\da-f]{1,4}:){1,2}(?::[\da-f]{1,4}){1,5}|[\da-f]{1,4}:(?::[\da-f]{1,4}){1,6}|:(?:(?::[\da-f]{1,4}){1,7}|:)|fe80:(?::[\da-f]{0,4}){0,4}%[\da-z]+|::(?:f{4}(?::0{1,4})?:)?(?:(?:25[0-5]|(?:2[0-4]|1?\d)?\d)\.){3}(?:25[0-5]|(?:2[0-4]|1?\d)?\d)|(?:[\da-f]{1,4}:){1,4}:(?:(?:25[0-5]|(?:2[0-4]|1?\d)?\d)\.){3}(?:25[0-5]|(?:2[0-4]|1?\d)?\d))$/iu;
+const IP_REGEX = /^(?:(?:[1-9]|1\d|2[0-4])?\d|25[0-5])(?:\.(?:(?:[1-9]|1\d|2[0-4])?\d|25[0-5])){3}$|^(?:(?:[\da-fA-F]{1,4}:){7}[\da-fA-F]{1,4}|(?:[\da-fA-F]{1,4}:){1,7}:|(?:[\da-fA-F]{1,4}:){1,6}:[\da-fA-F]{1,4}|(?:[\da-fA-F]{1,4}:){1,5}(?::[\da-fA-F]{1,4}){1,2}|(?:[\da-fA-F]{1,4}:){1,4}(?::[\da-fA-F]{1,4}){1,3}|(?:[\da-fA-F]{1,4}:){1,3}(?::[\da-fA-F]{1,4}){1,4}|(?:[\da-fA-F]{1,4}:){1,2}(?::[\da-fA-F]{1,4}){1,5}|[\da-fA-F]{1,4}:(?::[\da-fA-F]{1,4}){1,6}|:(?:(?::[\da-fA-F]{1,4}){1,7}|:)|[fF][eE]80:(?::[\da-fA-F]{0,4}){0,4}%[\da-zA-Z]+|::(?:[fF]{4}(?::0{1,4})?:)?(?:(?:25[0-5]|(?:2[0-4]|1?\d)?\d)\.){3}(?:25[0-5]|(?:2[0-4]|1?\d)?\d)|(?:[\da-fA-F]{1,4}:){1,4}:(?:(?:25[0-5]|(?:2[0-4]|1?\d)?\d)\.){3}(?:25[0-5]|(?:2[0-4]|1?\d)?\d))$/u;
 /**
 * [ISO 8601](https://en.wikipedia.org/wiki/ISO_8601) date regex.
 */
@@ -45260,9 +45262,10 @@ const ISO_WEEK_REGEX = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/u;
 *
 * Hint: Empty payload and signature segments are allowed because the
 * Base64URL-encoded representation of an empty octet sequence is an empty
-* string.
+* string. The groups are written out instead of using `{4}` because V8
+* otherwise throws a `RangeError` for inputs longer than a few megabytes.
 */
-const JWS_COMPACT_REGEX = /^(?:[\w-]{2,3}|(?:[\w-]{4})+(?:[\w-]{2,3})?)\.(?:[\w-]{2,3}|(?:[\w-]{4})+(?:[\w-]{2,3})?)?\.(?:[\w-]{2,3}|(?:[\w-]{4})+(?:[\w-]{2,3})?)?$/u;
+const JWS_COMPACT_REGEX = /^(?:[\w-]{2,3}|(?:[\w-][\w-][\w-][\w-])+(?:[\w-]{2,3})?)\.(?:[\w-]{2,3}|(?:[\w-][\w-][\w-][\w-])+(?:[\w-]{2,3})?)?\.(?:[\w-]{2,3}|(?:[\w-][\w-][\w-][\w-])+(?:[\w-]{2,3})?)?$/u;
 /**
 * [ISRC](https://en.wikipedia.org/wiki/International_Standard_Recording_Code) regex.
 */
@@ -45296,7 +45299,7 @@ const NANO_ID_REGEX = /^[\w-]+$/u;
 /**
 * [Octal](https://en.wikipedia.org/wiki/Octal) regex.
 */
-const OCTAL_REGEX = /^(?:0o)?[0-7]+$/u;
+const OCTAL_REGEX = /^(?:0[oO])?[0-7]+$/u;
 /**
 * [RFC 5322 email address](https://datatracker.ietf.org/doc/html/rfc5322#section-3.4.1) regex.
 *
@@ -45318,8 +45321,10 @@ const SLUG_REGEX = /^[\da-z]+(?:[-_][\da-z]+)*$/u;
 const ULID_REGEX = /^[0-7][\da-hjkmnp-tv-zA-HJKMNP-TV-Z]{25}$/u;
 /**
 * [UUID](https://en.wikipedia.org/wiki/Universally_unique_identifier) regex.
+*
+* Hint: Following [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562), the version must be 1 to 8 and the variant must be `8`, `9`, `a` or `b`. The Nil and Max UUIDs follow neither rule but are valid as special cases.
 */
-const UUID_REGEX = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
+const UUID_REGEX = /^(?:[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}|0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12})$/iu;
 
 //#endregion
 //#region src/actions/base64/base64.ts
@@ -45457,16 +45462,19 @@ function checkItems(requirement, message$1) {
 		"~run"(dataset, config$1) {
 			if (dataset.typed) for (let index = 0; index < dataset.value.length; index++) {
 				const item = dataset.value[index];
-				if (!this.requirement(item, index, dataset.value)) _addIssue(this, "item", dataset, config$1, {
-					input: item,
-					path: [{
-						type: "array",
-						origin: "value",
-						input: dataset.value,
-						key: index,
-						value: item
-					}]
-				});
+				if (!this.requirement(item, index, dataset.value)) {
+					_addIssue(this, "item", dataset, config$1, {
+						input: item,
+						path: [{
+							type: "array",
+							origin: "value",
+							input: dataset.value,
+							key: index,
+							value: item
+						}]
+					});
+					if (config$1.abortEarly) break;
+				}
 			}
 			return dataset;
 		}
@@ -45500,6 +45508,7 @@ function checkItemsAsync(requirement, message$1) {
 							value: item
 						}]
 					});
+					if (config$1.abortEarly) break;
 				}
 			}
 			return dataset;
@@ -45545,7 +45554,7 @@ const SANITIZE_REGEX = /[- ]/gu;
 const PROVIDER_REGEX_LIST = (/* unused pure expression or super */ null && ([
 	/^3[47]\d{13}$/u,
 	/^3(?:0[0-5]|[68]\d)\d{11,13}$/u,
-	/^6(?:011|5\d{2})\d{12,15}$/u,
+	/^6(?:011|4[4-9]\d|5\d{2})\d{12,15}$/u,
 	/^(?:2131|1800|35\d{3})\d{11}$/u,
 	/^(?:5[1-5]\d{2}|222\d|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720)\d{12}$/u,
 	/^(?:6[27]\d{14,17}|81\d{14,17})$/u,
@@ -46167,9 +46176,13 @@ function ipv6(message$1) {
 * @internal
 */
 function _isIsbn10(input) {
-	const digits$1 = input.split("").map((c) => c === "X" ? 10 : parseInt(c));
 	let sum = 0;
-	for (let i = 0; i < 10; i++) sum += digits$1[i] * (10 - i);
+	for (let i = 0; i < 10; i++) {
+		const charCode = input.charCodeAt(i);
+		if (charCode === 88) sum += 10 * (10 - i);
+		else if (charCode >= 48 && charCode <= 57) sum += (charCode - 48) * (10 - i);
+		else return false;
+	}
 	return sum % 11 === 0;
 }
 
@@ -46185,9 +46198,12 @@ function _isIsbn10(input) {
 * @internal
 */
 function _isIsbn13(input) {
-	const digits$1 = input.split("").map((c) => parseInt(c));
 	let sum = 0;
-	for (let i = 0; i < 13; i++) sum += digits$1[i] * (i % 2 === 0 ? 1 : 3);
+	for (let i = 0; i < 13; i++) {
+		const charCode = input.charCodeAt(i);
+		if (charCode < 48 || charCode > 57) return false;
+		sum += (charCode - 48) * (i % 2 === 0 ? 1 : 3);
+	}
 	return sum % 10 === 0;
 }
 
@@ -46202,9 +46218,9 @@ const ISBN_SEPARATOR_REGEX = /[- ]/gu;
 */
 const ISBN_10_DETECTION_REGEX = /^\d{9}[\dX]$/u;
 /**
-* ISBN-13 detection regex.
+* ISBN-13 detection regex (978 or 979 prefix).
 */
-const ISBN_13_DETECTION_REGEX = /^\d{13}$/u;
+const ISBN_13_DETECTION_REGEX = /^97[89]\d{10}$/u;
 /* @__NO_SIDE_EFFECTS__ */
 function isbn(message$1) {
 	return {
@@ -46952,6 +46968,24 @@ function nonEmpty(message$1) {
 		message: message$1,
 		"~run"(dataset, config$1) {
 			if (dataset.typed && dataset.value.length === 0) _addIssue(this, "length", dataset, config$1, { received: "0" });
+			return dataset;
+		}
+	};
+}
+
+//#endregion
+//#region src/actions/nonTrimmed/nonTrimmed.ts
+/* @__NO_SIDE_EFFECTS__ */
+function nonTrimmed(message$1) {
+	return {
+		kind: "validation",
+		type: "non_trimmed",
+		reference: nonTrimmed,
+		async: false,
+		expects: null,
+		message: message$1,
+		"~run"(dataset, config$1) {
+			if (dataset.typed && dataset.value === dataset.value.trim()) _addIssue(this, "whitespace", dataset, config$1);
 			return dataset;
 		}
 	};
@@ -48131,6 +48165,24 @@ function trimEnd() {
 }
 
 //#endregion
+//#region src/actions/trimmed/trimmed.ts
+/* @__NO_SIDE_EFFECTS__ */
+function trimmed(message$1) {
+	return {
+		kind: "validation",
+		type: "trimmed",
+		reference: trimmed,
+		async: false,
+		expects: null,
+		message: message$1,
+		"~run"(dataset, config$1) {
+			if (dataset.typed && dataset.value !== dataset.value.trim()) _addIssue(this, "whitespace", dataset, config$1);
+			return dataset;
+		}
+	};
+}
+
+//#endregion
 //#region src/actions/trimStart/trimStart.ts
 /**
 * Creates a trim start transformation action.
@@ -48316,7 +48368,7 @@ var _LruCache = class {
 	*/
 	stringify(input) {
 		const type = typeof input;
-		if (type === "string") return `"${input}"`;
+		if (type === "string") return JSON.stringify(input);
 		if (type === "number" || type === "boolean") return `${input}`;
 		if (type === "bigint") return `${input}n`;
 		if (type === "object" || type === "function") {
@@ -48521,7 +48573,7 @@ function flatten(issues) {
 	const flatErrors = {};
 	for (const issue of issues) if (issue.path) {
 		const dotPath = /* @__PURE__ */ getDotPath(issue);
-		if (dotPath) {
+		if (dotPath !== null) {
 			if (!flatErrors.nested) flatErrors.nested = {};
 			if (Object.prototype.hasOwnProperty.call(flatErrors.nested, dotPath)) flatErrors.nested[dotPath].push(issue.message);
 			else flatErrors.nested[dotPath] = [issue.message];
@@ -49409,8 +49461,9 @@ function looseObject(entries$1, message$1) {
 				dataset.value = {};
 				for (const key in this.entries) {
 					const valueSchema = this.entries[key];
-					if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-						const value$1 = key in input ? input[key] : /* @__PURE__ */ getDefault(valueSchema);
+					const isKeyPresent = key in input;
+					if (isKeyPresent || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+						const value$1 = isKeyPresent ? input[key] : /* @__PURE__ */ getDefault(valueSchema);
 						const valueDataset = valueSchema["~run"]({ value: value$1 }, config$1);
 						if (valueDataset.issues) {
 							const pathItem = {
@@ -49476,8 +49529,9 @@ function looseObjectAsync(entries$1, message$1) {
 				dataset.typed = true;
 				dataset.value = {};
 				const valueDatasets = await Promise.all(Object.entries(this.entries).map(async ([key, valueSchema]) => {
-					if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-						const value$1 = key in input ? input[key] : await /* @__PURE__ */ getDefault(valueSchema);
+					const isKeyPresent = key in input;
+					if (isKeyPresent || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+						const value$1 = isKeyPresent ? input[key] : await /* @__PURE__ */ getDefault(valueSchema);
 						return [
 							key,
 							value$1,
@@ -50096,8 +50150,9 @@ function object(entries$1, message$1) {
 				dataset.value = {};
 				for (const key in this.entries) {
 					const valueSchema = this.entries[key];
-					if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-						const value$1 = key in input ? input[key] : /* @__PURE__ */ getDefault(valueSchema);
+					const isKeyPresent = key in input;
+					if (isKeyPresent || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+						const value$1 = isKeyPresent ? input[key] : /* @__PURE__ */ getDefault(valueSchema);
 						const valueDataset = valueSchema["~run"]({ value: value$1 }, config$1);
 						if (valueDataset.issues) {
 							const pathItem = {
@@ -50160,8 +50215,9 @@ function objectAsync(entries$1, message$1) {
 				dataset.typed = true;
 				dataset.value = {};
 				const valueDatasets = await Promise.all(Object.entries(this.entries).map(async ([key, valueSchema]) => {
-					if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-						const value$1 = key in input ? input[key] : await /* @__PURE__ */ getDefault(valueSchema);
+					const isKeyPresent = key in input;
+					if (isKeyPresent || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+						const value$1 = isKeyPresent ? input[key] : await /* @__PURE__ */ getDefault(valueSchema);
 						return [
 							key,
 							value$1,
@@ -50239,8 +50295,9 @@ function objectWithRest(entries$1, rest, message$1) {
 				dataset.value = {};
 				for (const key in this.entries) {
 					const valueSchema = this.entries[key];
-					if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-						const value$1 = key in input ? input[key] : /* @__PURE__ */ getDefault(valueSchema);
+					const isKeyPresent = key in input;
+					if (isKeyPresent || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+						const value$1 = isKeyPresent ? input[key] : /* @__PURE__ */ getDefault(valueSchema);
 						const valueDataset = valueSchema["~run"]({ value: value$1 }, config$1);
 						if (valueDataset.issues) {
 							const pathItem = {
@@ -50330,8 +50387,9 @@ function objectWithRestAsync(entries$1, rest, message$1) {
 				dataset.typed = true;
 				dataset.value = {};
 				const [normalDatasets, restDatasets] = await Promise.all([Promise.all(Object.entries(this.entries).map(async ([key, valueSchema]) => {
-					if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-						const value$1 = key in input ? input[key] : await /* @__PURE__ */ getDefault(valueSchema);
+					const isKeyPresent = key in input;
+					if (isKeyPresent || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+						const value$1 = isKeyPresent ? input[key] : await /* @__PURE__ */ getDefault(valueSchema);
 						return [
 							key,
 							value$1,
@@ -50757,8 +50815,9 @@ function strictObject(entries$1, message$1) {
 				dataset.value = {};
 				for (const key in this.entries) {
 					const valueSchema = this.entries[key];
-					if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-						const value$1 = key in input ? input[key] : /* @__PURE__ */ getDefault(valueSchema);
+					const isKeyPresent = key in input;
+					if (isKeyPresent || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+						const value$1 = isKeyPresent ? input[key] : /* @__PURE__ */ getDefault(valueSchema);
 						const valueDataset = valueSchema["~run"]({ value: value$1 }, config$1);
 						if (valueDataset.issues) {
 							const pathItem = {
@@ -50837,8 +50896,9 @@ function strictObjectAsync(entries$1, message$1) {
 				dataset.typed = true;
 				dataset.value = {};
 				const valueDatasets = await Promise.all(Object.entries(this.entries).map(async ([key, valueSchema]) => {
-					if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-						const value$1 = key in input ? input[key] : await /* @__PURE__ */ getDefault(valueSchema);
+					const isKeyPresent = key in input;
+					if (isKeyPresent || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+						const value$1 = isKeyPresent ? input[key] : await /* @__PURE__ */ getDefault(valueSchema);
 						return [
 							key,
 							value$1,
