@@ -1,3 +1,5 @@
+import { win32 } from "node:path";
+
 /**
  * Namespace prepended to every default metadata key. Makes action-generated
  * metadata unambiguous alongside whatever the user adds via
@@ -97,9 +99,10 @@ export function buildScriptBlobUrl(
   const workspace = env.GITHUB_WORKSPACE ?? "";
   if (!repo || !sha || !workspace) return null;
 
-  const relativePath = scriptPath.startsWith("/")
-    ? normalizeRepoPath(scriptPath, workspace)
-    : scriptPath.replace(/\\/g, "/");
+  const relativePath =
+    scriptPath.startsWith("/") || win32.isAbsolute(scriptPath)
+      ? normalizeRepoPath(scriptPath, workspace)
+      : scriptPath.replace(/\\/g, "/");
   if (!relativePath) return null;
 
   const server = env.GITHUB_SERVER_URL ?? "https://github.com";
@@ -123,6 +126,12 @@ function resolvePrUrl(env: NodeJS.ProcessEnv): string | null {
 }
 
 function normalizeRepoPath(scriptPath: string, workspace: string): string | null {
+  if (win32.parse(workspace).root.length > 1) {
+    const relative = win32.relative(workspace, scriptPath);
+    if (!relative || win32.isAbsolute(relative) || relative.split("\\")[0] === "..") return null;
+    return relative.replace(/\\/g, "/");
+  }
+
   const normalizedScript = scriptPath.replace(/\\/g, "/");
   const normalizedWorkspace = workspace.replace(/\\/g, "/").replace(/\/+$/, "");
   if (!normalizedWorkspace) return null;
