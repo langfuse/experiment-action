@@ -221,6 +221,40 @@ describe("experiment runner wrappers", () => {
     expect(await fs.readFile(otelEventsFile, "utf8")).toBe("start\nexperiment\nshutdown\n");
   });
 
+  it.each([
+    ["BigInt", "throw 42n;", "42n"],
+    [
+      "circular object",
+      'const failure = { message: "experiment failed" }; failure.self = failure; throw failure;',
+      "experiment failed",
+    ],
+  ])("reports a thrown %s as an ordinary script error", async (_kind, source, message) => {
+    const tmp = await makeTmpDir();
+    const { installDir, otelEventsFile } = await installFakeNodeRuntime(tmp);
+    const { resultFile, statusFile } = wrapperFiles(tmp);
+    const scriptPath = path.join(tmp, "experiment.mjs");
+    await fs.writeFile(scriptPath, `export function experiment(context) { ${source} }`);
+
+    await runNodeWrapper({
+      scriptPath,
+      resultFile,
+      statusFile,
+      env: {
+        LANGFUSE_ACTION_INSTALL_DIR: installDir,
+        LANGFUSE_OTEL_TEST_EVENTS: otelEventsFile,
+      },
+    });
+
+    expect(await readJson(statusFile)).toEqual({
+      status: "error",
+      error_name: "NonErrorThrown",
+      message: expect.stringContaining(message),
+      is_regression: false,
+      traceback: "",
+    });
+    expect(await fs.readFile(otelEventsFile, "utf8")).toBe("start\nshutdown\n");
+  });
+
   it("returns a contract error when JS experiment omits the context parameter", async () => {
     const tmp = await makeTmpDir();
     const { resultFile, statusFile } = wrapperFiles(tmp);
