@@ -203,7 +203,14 @@ def _load_user_module(script_path: Path) -> Any:
     script_dir = str(script_path.resolve().parent)
     if script_dir not in sys.path:
         sys.path.insert(0, script_dir)
-    spec.loader.exec_module(module)
+    # Match normal imports: decorators such as dataclasses can look up
+    # the defining module while its code is still executing.
+    sys.modules[module_name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(module_name, None)
+        raise
     return module
 
 
