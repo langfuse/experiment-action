@@ -173,7 +173,8 @@ export async function experiment(context: RunnerContext) {
 ```
 
 The action serializes the returned value to JSON and exposes it through the
-`result_json` output. If the function raises, the error is captured and the
+`result_json` output. Non-finite numeric values (NaN and infinities) are
+reported as `null`. If the function raises, the error is captured and the
 CI job fails depending on `should_fail_on_regression` /
 `should_fail_on_script_error`.
 

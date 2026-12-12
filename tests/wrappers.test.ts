@@ -288,4 +288,50 @@ def experiment(context: RunnerContext, *args, optional="allowed", **kwargs):
       contractError("Script `experiment` function must accept a `context` parameter."),
     );
   });
+
+  it.each(["ok", "error"])(
+    "keeps Python results with non-finite numbers intact (status: %s)",
+    async (status) => {
+      const tmp = await makeTmpDir();
+      const { flushEventsFile } = await installFakePythonLangfuse(tmp);
+      const { resultFile, statusFile } = wrapperFiles(tmp);
+      const scriptPath = path.join(tmp, "experiment.py");
+      await fs.writeFile(
+        scriptPath,
+        `from langfuse import RegressionError
+
+def experiment(context):
+    result = {
+        "name": "finite metrics survive",
+        "run_evaluations": [
+            {"name": "accuracy", "value": 0.75},
+            {"name": "mean", "value": float("nan")},
+        ],
+        "item_results": [{"output": [float("inf"), float("-inf"), 0, "NaN"]}],
+    }
+    ${status === "ok" ? "return result" : "raise RegressionError(result=result)"}
+`,
+      );
+
+      await runPythonWrapper({
+        scriptPath,
+        resultFile,
+        statusFile,
+        env: { LANGFUSE_PY_FLUSH_TEST_EVENTS: flushEventsFile },
+      });
+
+      expect(await readJson(statusFile)).toMatchObject({
+        status,
+        is_regression: status === "error",
+      });
+      expect(await readJson(resultFile)).toEqual({
+        name: "finite metrics survive",
+        run_evaluations: [
+          { name: "accuracy", value: 0.75 },
+          { name: "mean", value: null },
+        ],
+        item_results: [{ output: [null, null, 0, "NaN"] }],
+      });
+    },
+  );
 });
