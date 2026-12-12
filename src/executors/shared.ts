@@ -71,19 +71,23 @@ function toScriptError(
   execError: Error | null,
   runtimeLabel: "Node" | "Python",
 ): ScriptError | null {
-  if (!status && execError) {
-    return {
-      name: "RunnerError",
-      message: `${runtimeLabel} runner crashed before writing status: ${execError.message}`,
-      isRegression: false,
-    };
-  }
   if (status?.status === "error") {
     return {
       name: status.error_name ?? "Error",
       message: status.message ?? "",
       isRegression: Boolean(status.is_regression),
       details: status.traceback,
+    };
+  }
+  if (execError) {
+    const phase =
+      status?.status === "ok"
+        ? "exited after writing success status"
+        : "crashed before writing status";
+    return {
+      name: "RunnerError",
+      message: `${runtimeLabel} runner ${phase}: ${execError.message}`,
+      isRegression: false,
     };
   }
   return null;
