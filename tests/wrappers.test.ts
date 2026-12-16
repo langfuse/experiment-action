@@ -276,6 +276,38 @@ def experiment(context: RunnerContext, *args, optional="allowed", **kwargs):
     expect(await fs.readFile(flushEventsFile, "utf8")).toBe("flush\n");
   });
 
+  it("loads Python experiments with dataclasses using postponed annotations", async () => {
+    const tmp = await makeTmpDir();
+    const { flushEventsFile } = await installFakePythonLangfuse(tmp);
+    const { resultFile, statusFile } = wrapperFiles(tmp);
+    const scriptPath = path.join(tmp, "experiment.py");
+    await fs.writeFile(
+      scriptPath,
+      `from __future__ import annotations
+from dataclasses import dataclass
+
+@dataclass
+class Settings:
+    name: str = "dataclass-experiment"
+
+def experiment(context):
+    return context.run_experiment(name=Settings().name)
+`,
+    );
+
+    await runPythonWrapper({
+      scriptPath,
+      resultFile,
+      statusFile,
+      env: { LANGFUSE_PY_FLUSH_TEST_EVENTS: flushEventsFile },
+    });
+
+    expect(await readJson(statusFile)).toMatchObject({ status: "ok" });
+    expect(await readJson(resultFile)).toMatchObject({
+      params: { name: "dataclass-experiment" },
+    });
+  });
+
   it("returns a contract error when Python experiment omits the context parameter", async () => {
     const tmp = await makeTmpDir();
     const { resultFile, statusFile } = wrapperFiles(tmp);
