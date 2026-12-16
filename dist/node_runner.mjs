@@ -9,6 +9,7 @@
 import { register } from "node:module";
 import { writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { inspect } from "node:util";
 import { resolve as resolvePath } from "node:path";
 
 function readJsonEnv(name, fallback) {
@@ -111,6 +112,18 @@ function hasContextParameter(fn) {
   return params[0] === "context";
 }
 
+function formatThrownValue(value) {
+  if (typeof value === "string") return value;
+  try {
+    const json = JSON.stringify(value);
+    if (json !== undefined) return json;
+  } catch {
+    // A thrown value can contain cycles or BigInts. Keep the original error
+    // context rather than replacing it with a JSON serialization error.
+  }
+  return inspect(value, { customInspect: false });
+}
+
 function serializeError(err) {
   if (err instanceof Error) {
     const name = err.name || err.constructor?.name || "Error";
@@ -123,7 +136,7 @@ function serializeError(err) {
   }
   return {
     name: "NonErrorThrown",
-    message: typeof err === "string" ? err : JSON.stringify(err),
+    message: formatThrownValue(err),
     stack: "",
     isRegression: false,
   };
