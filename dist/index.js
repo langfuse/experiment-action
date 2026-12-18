@@ -40073,6 +40073,7 @@ function makeOctokit(token) {
 }
 
 ;// CONCATENATED MODULE: ./src/metadata.ts
+
 /**
  * Namespace prepended to every default metadata key. Makes action-generated
  * metadata unambiguous alongside whatever the user adds via
@@ -40143,7 +40144,7 @@ function buildScriptBlobUrl(scriptPath, env = process.env) {
     const workspace = env.GITHUB_WORKSPACE ?? "";
     if (!repo || !sha || !workspace)
         return null;
-    const relativePath = scriptPath.startsWith("/")
+    const relativePath = scriptPath.startsWith("/") || external_node_path_namespaceObject.win32.isAbsolute(scriptPath)
         ? normalizeRepoPath(scriptPath, workspace)
         : scriptPath.replace(/\\/g, "/");
     if (!relativePath)
@@ -40168,6 +40169,12 @@ function resolvePrUrl(env) {
     return `${server}/${repo}/pull/${prMatch[1]}`;
 }
 function normalizeRepoPath(scriptPath, workspace) {
+    if (external_node_path_namespaceObject.win32.parse(workspace).root.length > 1) {
+        const relative = external_node_path_namespaceObject.win32.relative(workspace, scriptPath);
+        if (!relative || external_node_path_namespaceObject.win32.isAbsolute(relative) || relative.split("\\")[0] === "..")
+            return null;
+        return relative.replace(/\\/g, "/");
+    }
     const normalizedScript = scriptPath.replace(/\\/g, "/");
     const normalizedWorkspace = workspace.replace(/\\/g, "/").replace(/\/+$/, "");
     if (!normalizedWorkspace)

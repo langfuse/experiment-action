@@ -316,6 +316,34 @@ describe("publishExperimentComment job labels", () => {
     }
   }
 
+  it("links a Windows runner's experiment file to the checked-out commit", async () => {
+    vi.useFakeTimers();
+    try {
+      const promise = publishExperimentComment({
+        inputs,
+        results: [
+          {
+            ...results[0],
+            scriptPath: String.raw`D:\a\r\r\tests\experiment.py`,
+          },
+        ],
+        jobInfo: null,
+        env: {
+          ...baseEnv,
+          GITHUB_REPOSITORY: "o/r",
+          GITHUB_SHA: "abc123",
+          GITHUB_WORKSPACE: String.raw`D:\a\r\r`,
+        },
+      });
+      await vi.runAllTimersAsync();
+      await promise;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(store[0].body).toContain("https://github.com/o/r/blob/abc123/tests/experiment.py");
+  });
+
   it("labels sections with the job name for matrix legs", async () => {
     await publish("e2e (alpha)");
 

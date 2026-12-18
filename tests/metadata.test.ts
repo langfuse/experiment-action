@@ -151,6 +151,29 @@ describe("buildScriptBlobUrl", () => {
     );
   });
 
+  it.each([
+    String.raw`D:\a\experiment-action\experiment-action\checks\quality check.py`,
+    "d:/A/experiment-action/experiment-action/checks/quality check.py",
+  ])("builds a repo-relative URL for Windows script %s", (scriptPath) => {
+    expect(
+      buildScriptBlobUrl(scriptPath, {
+        GITHUB_REPOSITORY: "langfuse/experiment-action",
+        GITHUB_SHA: "abc123",
+        GITHUB_WORKSPACE: String.raw`D:\a\experiment-action\experiment-action`,
+      }),
+    ).toBe("https://github.com/langfuse/experiment-action/blob/abc123/checks/quality%20check.py");
+  });
+
+  it("omits Windows paths outside the checkout", () => {
+    expect(
+      buildScriptBlobUrl(String.raw`D:\a\other\experiment.py`, {
+        GITHUB_REPOSITORY: "langfuse/experiment-action",
+        GITHUB_SHA: "abc123",
+        GITHUB_WORKSPACE: String.raw`D:\a\experiment-action`,
+      }),
+    ).toBeNull();
+  });
+
   it("returns null when the script path is outside the workspace", () => {
     expect(
       buildScriptBlobUrl("/tmp/experiment.py", {
